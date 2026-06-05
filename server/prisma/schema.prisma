@@ -1,0 +1,132 @@
+// StreamGuard Prisma schema
+// PostgreSQL + Prisma ORM
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ChannelStatus {
+  ONLINE
+  OFFLINE
+  DEGRADED
+  UNKNOWN
+}
+
+enum CheckStatus {
+  ONLINE
+  OFFLINE
+  DEGRADED
+}
+
+enum IncidentType {
+  OFFLINE
+  DEGRADED
+  TIMEOUT
+  INVALID_PLAYLIST
+  HTTP_ERROR
+}
+
+model User {
+  id           String   @id @default(cuid())
+  fullName     String
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  channels Channel[]
+  groups   Group[]
+  settings UserSettings?
+}
+
+model Group {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channels Channel[]
+
+  @@index([userId])
+}
+
+model Channel {
+  id                   String        @id @default(cuid())
+  userId               String
+  groupId              String?
+  name                 String
+  streamUrl            String
+  logoUrl              String?
+  status               ChannelStatus @default(UNKNOWN)
+  isActive             Boolean       @default(true)
+  checkIntervalSeconds Int           @default(60)
+  lastCheckedAt        DateTime?
+  lastOnlineAt         DateTime?
+  lastError            String?
+  lastResponseTimeMs   Int?
+  uptimePercent        Float         @default(0)
+  notes                String?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group     Group?        @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  checks    StreamCheck[]
+  incidents Incident[]
+
+  @@index([userId])
+  @@index([groupId])
+  @@index([status])
+}
+
+model StreamCheck {
+  id             String      @id @default(cuid())
+  channelId      String
+  status         CheckStatus
+  responseTimeMs Int?
+  httpStatus     Int?
+  errorMessage   String?
+  playlistValid  Boolean     @default(false)
+  checkedAt      DateTime    @default(now())
+
+  channel Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId])
+  @@index([checkedAt])
+}
+
+model Incident {
+  id         String       @id @default(cuid())
+  channelId  String
+  type       IncidentType
+  message    String
+  startedAt  DateTime     @default(now())
+  endedAt    DateTime?
+  isResolved Boolean      @default(false)
+  createdAt  DateTime     @default(now())
+
+  channel Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId])
+  @@index([isResolved])
+}
+
+model UserSettings {
+  id                          String   @id @default(cuid())
+  userId                      String   @unique
+  defaultCheckIntervalSeconds Int      @default(60)
+  timeoutSeconds              Int      @default(8)
+  degradedThresholdMs         Int      @default(3000)
+  createdAt                   DateTime @default(now())
+  updatedAt                   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}

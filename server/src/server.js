@@ -1,0 +1,23 @@
+import app from './app.js';
+import { env } from './config/env.js';
+import prisma from './config/prisma.js';
+import { startMonitoringJob } from './jobs/monitorChannels.job.js';
+
+const server = app.listen(env.port, () => {
+  // eslint-disable-next-line no-console
+  console.log(`StreamGuard API running on http://localhost:${env.port}`);
+  // Start the background stream monitor (node-cron).
+  startMonitoringJob();
+});
+
+async function shutdown(signal) {
+  // eslint-disable-next-line no-console
+  console.log(`\n${signal} received, shutting down gracefully...`);
+  server.close(async () => {
+    await prisma.$disconnect();
+    process.exit(0);
+  });
+}
+
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
